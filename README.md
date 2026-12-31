@@ -1,0 +1,115 @@
+# Quran Reader Minimal
+
+Read all 114 surahs and 6,236 verses offline on x86-64 Linux. This native Rust application runs on Wayland. Arabic, English, transliteration and the default fonts are embedded in the executable. Reading and search work without an account or network connection.
+
+## Quick start
+
+Use a Wayland session with XDG Shell and shared memory. On Arch Linux install `base-devel`, `rust`, `git` and `desktop-file-utils` first. Cargo needs network access on the first build unless the locked dependencies are cached.
+
+```bash
+git clone https://github.com/Hamed0055/quran-minimal.git
+cd quran-minimal
+./run.sh run
+```
+
+Run `./run.sh install` to add **Quran Reader Minimal** to your desktop menu and install `~/.local/bin/quran-minimal`. For a system package, see [Arch Linux](#arch-linux-10). Choose one installation method to avoid duplicate launchers.
+
+## Reading and navigation
+
+- **Reading view** shows Arabic on the right and English on the left on wide screens. Narrow windows stack the text. Toggle English and Roman transliteration independently. Choose continuous Arabic or separate verse blocks. Focus mode hides the library and extra controls.
+- **Library** filters surahs by number, Arabic name or Latin name. Search all three text layers, select a match to reveal its layer, or enter a reference such as `2:255`. A single number jumps to a verse in the current surah. Western, Arabic-Indic and Persian digits work.
+- **Bookmarks and copying** work from the reading view. Click a verse number to save or remove it. Drag across lines in one verse and language to copy the selection in reading order.
+- **Reading tools** under **Aa** include help, pronunciation guidance, progress transfer and source notices. Choose Modus Operandi, Calm light or Night. Adjust Arabic and English sizes separately, change line spacing, and switch between automatic and manual reading width.
+- **Typefaces** include Noto Kufi Arabic, Kawkab Mono and Noto Sans Arabic. Local options include Cascadia Mono, Noto Naskh Arabic, IBM Plex Sans Arabic, DejaVu Sans and System Arabic. Set `QURAN_ARABIC_FONT` to a font file for System Arabic. Embedded fonts provide fallback glyphs.
+
+The window requests maximization. At 1920x1080 and scale 1 the library uses 260 pixels and the centered reading column uses 1328 pixels. Auto width follows the available space on 16:9, 16:10 and 4:3 displays. Below 850 logical pixels the library opens separately. Use the square button to restore the window, drag the header to move it and drag an edge to resize it. Use Aa for settings.
+
+| Input | Action |
+| --- | --- |
+| Arrows, Page Up/Down, space, wheel | Move through verses or page through a long verse |
+| G or Ctrl+F | Search Arabic, English or Roman text, or enter a reference such as 2:255 |
+| Home | Go to the first verse of the current surah |
+| L or / | Find a surah |
+| Enter, Esc | Open first visible result, close panel |
+| E, R | Toggle English and pronunciation independently |
+| F, S, H | Focus, settings, help |
+| + or - | Change Arabic size |
+| B or verse number, M | Toggle bookmark, browse bookmarks |
+| C or Ctrl+C | Copy current Arabic or selection |
+| Drag over lines of one verse and layer | Copy selected lines in logical order |
+| P | Open the monthly plan |
+| Q | Quit from the reading view |
+
+Scroll within panels for more choices. The pronunciation guide is approximate.
+
+## Daily reading
+
+Open **All 30 days** with **P**, or choose **Read portion** in the sidebar. Each day starts with all seven verses of Al-Fatihah and continues directly to its assigned surah or range. For example, Day 30 moves from 1:7 to 98:1. Previous takes you back across that boundary.
+
+The footer shows a progress bar and a current-total verse counter. On Day 1, `8-293` means the first verse of Al-Baqarah. The plan lists each day's counter, check mark and the monthly total. Use **Return** to leave early. Unfinished days resume independently on this device within the same Hijri month.
+
+Reaching the final verse marks the day complete and leaves the verse visible. **Done** or **Next** opens the summary. Enter or Esc returns to reading and P opens the plan. **Read again** restarts a completed day without counting it twice.
+
+The Umm al-Qura calendar follows Riyadh. Adjust the displayed Hijri date by up to two days in either direction under **Aa**. Day 30 remains available separately in shorter months.
+
+## Friday reading
+
+Choose **Friday** to read Al-Kahf, Ya-Sin and Al-Mulk. **Complete** marks the current surah and moves to the next unfinished one. Finishing all three restores your ordinary reading place. **Return** leaves early. Friday checks reset at Riyadh midnight.
+
+## Local data and backups
+
+The profile is `$XDG_DATA_HOME/org.offline.QuranReader.Minimal`, normally under `~/.local/share`. Close the reader before using progress commands. Import validates the complete quran-reader-progress-v1 backup and merges bookmarks and monthly history. Device settings, current verse, unfinished day positions and Friday marks stay local. Only one instance can use the profile at a time. Export requires a new filename. The Aa menu also accepts absolute paths.
+
+```bash
+quran-minimal --version
+quran-minimal ۲:٢٥٥
+quran-minimal --export "$HOME/reading-backup.json"
+quran-minimal --import "$HOME/reading-backup.json"
+quran-minimal --verify
+quran-minimal --notices
+```
+
+## Build and install
+
+Use current stable Rust with the x86_64-unknown-linux-gnu target, static glibc development archives, Cargo, a C linker, Bash and binutils. The first build needs access to the locked crates unless cached. Code - OSS tasks call the same script.
+
+```bash
+./run.sh build
+./run.sh test
+./run.sh install
+./run.sh export
+(cd dist && sha256sum -c SHA256SUMS)
+cargo test --locked --release workloads -- --ignored --nocapture
+```
+
+The archive is dist/quran-minimal.tar.gz. Extract to a new directory and run `sha256sum -c SHA256SUMS` there. To roll back, close the app and move only `~/.local/bin/quran-minimal`, `$XDG_DATA_HOME/icons/org.offline.QuranReader.Minimal.png` and `$XDG_DATA_HOME/applications/org.offline.QuranReader.Minimal.desktop` out of those directories. If XDG_DATA_HOME is unset, use ~/.local/share. Keep the profile for future use.
+
+See [performance measurements](PERFORMANCE.md) for Full HD rendering and memory tests. Run `quran-minimal --verify` to check the embedded text and index. Use `--notices` to print the bundled source notices.
+
+## License and sources
+
+The original application code and documentation are available under the [MIT License](LICENSE). The bundled texts and fonts retain their own terms. See [third-party notices](assets/NOTICE.txt) for attribution and redistribution conditions.
+
+| Material | Terms |
+| --- | --- |
+| Tanzil Arabic text | CC BY 3.0 with Tanzil verbatim distribution conditions |
+| ClearQuran English translation | CC BY-ND 4.0 |
+| Roman transliteration | CC BY-SA 4.0 |
+| Bundled fonts | SIL Open Font License 1.1 |
+
+The build pins all three editions and creates an indexed UTF-8 table for 114 surahs and 6,236 numbered verses. Search keys are normalized separately. Arabic text copyright [Tanzil Project](https://tanzil.net). English translation by Talal Itani, [ClearQuran](https://clearquran.com). Roman transliteration by [Risan and quran-json contributors](https://quran-json.risanb.com/#transliteration). Modus Operandi palette by Protesilaos Stavrou. See assets/NOTICE.txt in the source or NOTICE.txt in the archive.
+
+## Arch Linux 1.0
+
+Build the package from the checkout as a regular user. Run the installation command from the repository root.
+
+```bash
+./packaging/arch/build.sh
+sudo pacman -U ./dist/quran-minimal-1.0.0-4-x86_64.pkg.tar.zst
+/usr/bin/quran-minimal --version
+/usr/bin/quran-minimal --verify
+```
+
+Launch Quran Reader Minimal from the menu or run `/usr/bin/quran-minimal`. The package keeps the existing Minimal profile. If you installed a per-user copy previously, close it and move its binary and desktop entry to a backup directory so they no longer shadow the packaged version. Leave the profile in place. Remove the system package with `sudo pacman -R quran-minimal`.
+
+To rebuild from the Arch source package, extract it and run `makepkg --check` in the directory containing PKGBUILD. Cargo needs cached crates or network access during the build. The installed app runs offline.

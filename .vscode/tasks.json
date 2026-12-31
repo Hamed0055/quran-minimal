@@ -1,0 +1,52 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build Wayland reader",
+      "type": "process",
+      "command": "./run.sh",
+      "args": [
+        "build"
+      ],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": "$rustc"
+    },
+    {
+      "label": "Run Wayland reader",
+      "type": "process",
+      "command": "./run.sh",
+      "problemMatcher": []
+    },
+    {
+      "label": "Test Wayland reader",
+      "type": "process",
+      "command": "./run.sh",
+      "args": [
+        "test"
+      ],
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Install Wayland reader",
+      "type": "process",
+      "command": "./run.sh",
+      "args": [
+        "install"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Export Wayland reader",
+      "type": "process",
+      "command": "./run.sh",
+      "args": [
+        "export"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}

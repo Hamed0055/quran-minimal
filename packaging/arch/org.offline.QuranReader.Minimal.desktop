@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Quran Reader Minimal
+Comment=Offline Arabic reading, search and daily portions
+Exec=/usr/bin/quran-minimal
+Icon=/usr/share/pixmaps/org.offline.QuranReader.Minimal.png
+Terminal=false
+Categories=Education;Literature;
+Keywords=Quran;Arabic;Reading;
