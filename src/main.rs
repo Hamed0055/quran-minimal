@@ -2,6 +2,7 @@ mod canvas;
 mod fold;
 mod model;
 mod platform;
+mod profile;
 mod reference;
 mod render;
 mod ui;

@@ -129,6 +129,8 @@ pub struct State {
     pub progress: Backup,
     pub daily: Option<Daily>,
     pub positions: BTreeMap<usize, (String, Place)>,
+    #[serde(skip)]
+    pub recovered: bool,
     pub date: String,
     pub friday: BTreeSet<usize>,
 }
@@ -152,12 +154,7 @@ pub fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 impl State {
     pub fn load() -> Result<Self> {
-        let path = dir().join("state.json");
-        let mut s: Self = if path.try_exists()? {
-            serde_json::from_slice(&fs::read(path)?)?
-        } else {
-            Self::default()
-        };
+        let mut s = crate::profile::load(&dir())?;
         if !valid(s.place) {
             s.place = (1, 1)
         }
@@ -175,8 +172,7 @@ impl State {
         Ok(s)
     }
     pub fn save(&self) -> Result<()> {
-        fs::create_dir_all(dir())?;
-        atomic(&dir().join("state.json"), &serde_json::to_vec(self)?)
+        crate::profile::save(&dir(), self, riyadh())
     }
     pub fn refresh(&mut self) {
         let date = riyadh().to_string();
