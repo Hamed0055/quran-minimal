@@ -1,4 +1,5 @@
 mod flow;
+mod reading;
 use crate::{
     canvas::Canvas,
     model::*,
@@ -31,6 +32,10 @@ enum Panel {
     },
     Friday,
     Settings,
+    History,
+    Stats,
+    ConfirmUndo(usize),
+    Recovered,
     Help,
     Guide,
     Notices,
@@ -41,6 +46,10 @@ use Panel::*;
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Action {
     Show(Panel),
+    Navigate(bool),
+    Undo(usize),
+    Pace,
+    ClearHistory,
     Go(Place),
     Save(Place),
     Day(usize),
@@ -81,6 +90,8 @@ pub struct Reader {
     viewport: (i32, i32),
     page_height: i32,
     regular: Option<Place>,
+    word_counts: (usize, Vec<usize>),
+    completion_month: String,
     message: String,
     selection: Option<(Place, usize, usize, usize)>,
     drag: Option<(Place, usize, usize, usize)>,
@@ -92,6 +103,7 @@ impl Reader {
         }) {
             state.daily = None;
         }
+        let recovered = state.recovered;
         let side = (state.place.0 as i32 - 3).max(0);
         Self {
             state,
@@ -100,7 +112,7 @@ impl Reader {
             canvas: Canvas::new(),
             layout: Default::default(),
             hits: vec![],
-            panel: Read,
+            panel: if recovered { Recovered } else { Read },
             query: String::new(),
             highlight: String::new(),
             results: vec![],
@@ -113,6 +125,8 @@ impl Reader {
             viewport: (0, 0),
             page_height: 250,
             regular: None,
+            word_counts: Default::default(),
+            completion_month: String::new(),
             message: String::new(),
             selection: None,
             drag: None,
@@ -125,7 +139,7 @@ impl Reader {
         self.results.clear();
         self.list = 0
     }
-    fn go(&mut self, p: Place) {
+    fn display(&mut self, p: Place) {
         if !valid(p) {
             return;
         }
@@ -133,6 +147,18 @@ impl Reader {
             self.side = (p.0 as i32 - 3).max(0)
         }
         self.state.place = p;
+        self.offset = 0;
+        self.extent = 0;
+        self.selection = None;
+        self.show(Read)
+    }
+    fn go(&mut self, p: Place) {
+        if !valid(p) {
+            return;
+        }
+        self.display(p);
+        let (date, month, _) = hijri(self.state.options.offset);
+        self.state.activity.entry(month).or_default().insert(date);
         if let Some(d) = &self.state.daily {
             if let Some((current, total)) = daily_count(d.day, p) {
                 let days = &mut self.state.progress.months;
@@ -144,10 +170,6 @@ impl Reader {
                 }
             }
         }
-        self.offset = 0;
-        self.extent = 0;
-        self.selection = None;
-        self.show(Read)
     }
     pub fn save(&mut self) -> anyhow::Result<()> {
         let p = self.state.place;
@@ -213,6 +235,28 @@ impl Reader {
         self.message.clear();
         match a {
             Show(p) => self.show(p),
+            Navigate(forward) => self.navigate(forward),
+            ClearHistory => {
+                self.state.back.clear();
+                self.state.forward.clear();
+                self.show(Settings)
+            }
+            Undo(day) => {
+                let month = if matches!(self.panel, Completed { .. }) {
+                    self.completion_month.clone()
+                } else {
+                    hijri(self.state.options.offset).1
+                };
+                self.undo(day, month)
+            }
+            Pace => {
+                self.state.wpm = if self.state.pace() == 180 {
+                    60
+                } else {
+                    self.state.pace() + 30
+                };
+            }
+
             Transfer => match self.transfer() {
                 Ok(msg) => {
                     self.show(Read);
@@ -234,6 +278,9 @@ impl Reader {
             }
             Quit => self.quit = true,
             Go(p) => {
+                if self.state.place != p {
+                    self.remember();
+                }
                 if self.panel == Search {
                     if let Some((_, layer)) = self.results.iter().find(|(place, _)| *place == p) {
                         match layer {
@@ -259,6 +306,7 @@ impl Reader {
                 }
             }
             Day(d) => {
+                self.remember();
                 self.leave();
                 let month = hijri(self.state.options.offset).1;
                 let repeated = self
@@ -306,7 +354,13 @@ impl Reader {
                         month,
                         repeated,
                     } = self.state.daily.take().unwrap();
-                    let count = self.state.progress.months[&month].len();
+                    let count = self
+                        .state
+                        .progress
+                        .months
+                        .get(&month)
+                        .map_or(0, |days| days.len());
+                    self.completion_month = month;
                     self.hits.clear();
                     self.show(Completed {
                         day,
@@ -356,6 +410,16 @@ impl Reader {
             match code {
                 1 | 28 | 96 => self.show(Read),
                 25 => self.show(Days),
+                22 => {
+                    if let Completed {
+                        day,
+                        repeated: false,
+                        ..
+                    } = self.panel
+                    {
+                        self.act(Undo(day))
+                    }
+                }
                 _ => (),
             }
             return;
@@ -370,6 +434,10 @@ impl Reader {
                 self.selection = None;
                 self.message.clear()
             }
+            return;
+        }
+        if ctrl && matches!(code, 105 | 106) && matches!(self.panel, Read | History) {
+            self.act(Navigate(code == 106));
             return;
         }
         if ctrl && code == 46 {
@@ -580,6 +648,9 @@ impl Reader {
                 self.canvas.rect(x, y + 148, inner, 7, tint);
                 self.canvas
                     .rect(x, y + 148, inner * count.min(30) as i32 / 30, 7, accent);
+                if !repeated {
+                    self.button(x + inner - 80, y + 158, 80, "Undo", Undo(day), false);
+                }
                 let bw = (inner - 12) / 2;
                 self.button(x, y + 198, bw, "View plan", Show(Days), false);
                 self.button(
@@ -875,15 +946,20 @@ impl Reader {
         if let Some(d) = &self.state.daily {
             let day = d.day;
             let (x, y) = daily_count(day, (s, a)).unwrap();
+            let eta = if x == y {
+                String::new()
+            } else {
+                format!("   ~{} min", self.minutes(day, x))
+            };
             let label = if w >= 730 {
                 format!(
-                    "Day {day}    {x}-{y} verses    {}    |    {}   {a}/{}",
+                    "Day {day}    {x}-{y}{eta}    {}    |    {}   {a}/{}",
                     portion(day),
                     NAMES[s - 1],
                     COUNTS[s - 1]
                 )
             } else {
-                format!("{x}-{y}")
+                format!("{x}-{y}{eta}")
             };
             let bw = if x == y { 68 } else { 76 };
             self.canvas.text(
@@ -1020,7 +1096,61 @@ impl Reader {
                 }
                 "Bookmarks".into()
             }
+            Recovered => {
+                rows.push((
+                    "A backup restored your reading progress.".into(),
+                    Show(Read),
+                    false,
+                ));
+                rows.push(("Continue reading".into(), Show(Read), true));
+                "Profile restored".into()
+            }
+            History => {
+                if let Some(v) = self.state.back.last() {
+                    rows.push((format!("Back    {}", key(v.place)), Navigate(false), true));
+                }
+                if let Some(v) = self.state.forward.last() {
+                    rows.push((format!("Forward    {}", key(v.place)), Navigate(true), true));
+                }
+                for visit in self.state.back.iter().rev() {
+                    let p = visit.place;
+                    rows.push((format!("{}    {}", key(p), NAMES[p.0 - 1]), Go(p), false));
+                }
+                if rows.is_empty() {
+                    rows.push(("No recent jumps".into(), Show(Settings), false));
+                } else {
+                    rows.push(("Clear history".into(), ClearHistory, false));
+                }
+                "Reading history".into()
+            }
+            Stats => {
+                let (done, verses, days) = self.state.stats(&month);
+                rows.push((format!("{done} of 30 portions complete"), Show(Days), true));
+                rows.push((format!("{verses} plan verses reached"), Show(Days), false));
+                rows.push((format!("{days} active reading days"), Show(Days), false));
+                rows.push((
+                    format!("Reading pace   {} Arabic words/min", self.state.pace()),
+                    Pace,
+                    false,
+                ));
+                if let Some(set) = self.state.progress.months.get(&month) {
+                    for &day in set.iter().rev() {
+                        rows.push((
+                            format!("Undo completion   Day {day}"),
+                            Show(ConfirmUndo(day)),
+                            false,
+                        ));
+                    }
+                }
+                format!("Monthly statistics    {month}")
+            }
+            ConfirmUndo(day) => {
+                rows.push(("Resume one verse before the end".into(), Undo(day), true));
+                rows.push(("Cancel".into(), Show(Stats), false));
+                format!("Undo Day {day} completion?")
+            }
             Days => {
+                rows.push(("Monthly statistics and undo".into(), Show(Stats), false));
                 for d in 1..=30 {
                     let done = self
                         .state
@@ -1106,6 +1236,11 @@ impl Reader {
                 {
                     rows.push((label, Setting(i), false))
                 }
+                rows.insert(0, ("Reading history".into(), Show(History), false));
+                rows.insert(
+                    1,
+                    ("Monthly statistics and undo".into(), Show(Stats), false),
+                );
                 rows.insert(0, ("Help and shortcuts".into(), Show(Help), false));
                 rows.insert(1, ("Pronunciation guide".into(), Show(Guide), false));
                 rows.insert(2, ("Export progress".into(), Show(Export), false));
@@ -1117,6 +1252,9 @@ impl Reader {
                 let items = if self.panel == Help {
                     &[
                         "Arrows / Space   Move through verses",
+                        "Ctrl+Left / Right   Back / forward",
+                        "U   Undo on completion screen",
+                        "Plan   Statistics and reading pace",
                         "G or Ctrl+F   Search or jump to 2:255",
                         "L   Library    P   Daily plan",
                         "E   English    R   Pronunciation",

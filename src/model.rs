@@ -128,6 +128,10 @@ pub struct State {
     pub place: Place,
     pub progress: Backup,
     pub daily: Option<Daily>,
+    pub back: Vec<Visit>,
+    pub forward: Vec<Visit>,
+    pub activity: BTreeMap<String, BTreeSet<usize>>,
+    pub wpm: usize,
     pub positions: BTreeMap<usize, (String, Place)>,
     #[serde(skip)]
     pub recovered: bool,
@@ -168,6 +172,10 @@ impl State {
         s.friday.retain(|v| FRIDAY.contains(v));
         s.progress.format = "quran-reader-progress-v1".into();
         s.progress.bookmarks.retain(|k| parse_key(k).is_some());
+        for stack in [&mut s.back, &mut s.forward] {
+            stack.retain(|v| valid(v.place));
+            stack.truncate(50);
+        }
         s.refresh();
         Ok(s)
     }
@@ -259,7 +267,12 @@ pub fn hijri(offset: i32) -> (usize, String, String) {
     ][m as usize - 1];
     (day, format!("{y}-{m:02}"), format!("{day} {name} {y} AH"))
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct Visit {
+    pub place: Place,
+    pub daily: Option<Daily>,
+}
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
 pub struct Daily {
     pub day: usize,
     pub month: String,
@@ -282,6 +295,28 @@ pub fn daily_count(day: usize, p: Place) -> Option<(usize, usize)> {
 }
 
 impl State {
+    pub fn pace(&self) -> usize {
+        match self.wpm {
+            60 | 90 | 120 | 150 | 180 => self.wpm,
+            _ => 90,
+        }
+    }
+    pub fn stats(&self, month: &str) -> (usize, usize, usize) {
+        let done = self.progress.months.get(month);
+        let mut verses = 0;
+        for d in 1..=30 {
+            if done.is_some_and(|days| days.contains(&d)) {
+                verses += daily_count(d, (1, 1)).unwrap().1;
+            } else if let Some(p) = self.resume(d, month) {
+                verses += daily_count(d, p).unwrap().0;
+            }
+        }
+        (
+            done.map_or(0, BTreeSet::len),
+            verses,
+            self.activity.get(month).map_or(0, BTreeSet::len),
+        )
+    }
     pub fn resume(&self, day: usize, month: &str) -> Option<Place> {
         let (saved, p) = self.positions.get(&day)?;
         (saved == month && daily_count(day, *p).is_some()).then_some(*p)

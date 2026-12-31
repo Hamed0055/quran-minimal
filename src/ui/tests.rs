@@ -188,7 +188,21 @@ fn flow_and_panels() {
     assert!(lines.len() >= 7);
     assert_eq!(lines[0].1, lines[1].1);
     for panel in [
-        Settings, Guide, Help, Search, Library, Marks, Days, Friday, Notices, Export, Import,
+        Settings,
+        Guide,
+        Help,
+        Search,
+        Library,
+        Marks,
+        Days,
+        Friday,
+        Notices,
+        Export,
+        Import,
+        History,
+        Stats,
+        ConfirmUndo(1),
+        Recovered,
     ] {
         r.show(panel);
         draw(&mut r, &f, 360, 640, true);
@@ -294,7 +308,7 @@ fn daily_completion() {
     );
     for (w, h) in [(360, 360), (1024, 768), (1920, 1200), (1920, 1080)] {
         draw(&mut r, &f, w, h, true);
-        assert_eq!(r.hits.len(), 2);
+        assert_eq!(r.hits.len(), 3);
         assert!(r
             .hits
             .iter()
@@ -390,4 +404,81 @@ fn daily_resume() {
     r.act(Day(1));
     assert_eq!(r.state.place, (1, 2));
     assert_eq!(daily_count(1, r.state.place), Some((2, 293)));
+}
+
+#[test]
+fn jump_history_survives_reload_and_branches() {
+    let mut r = reader();
+    r.act(Day(7));
+    r.step(1);
+    r.act(Go((2, 255)));
+    r.step(1);
+    let mut r =
+        Reader::new(serde_json::from_slice(&serde_json::to_vec(&r.state).unwrap()).unwrap());
+    r.key(105, None, true);
+    assert_eq!(r.state.place, (1, 2));
+    assert_eq!(r.state.daily.as_ref().unwrap().day, 7);
+    r.key(106, None, true);
+    assert_eq!(r.state.place, (2, 256));
+    assert!(r.state.daily.is_none());
+    r.key(105, None, true);
+    r.act(Go((3, 1)));
+    assert!(r.state.forward.is_empty());
+    for i in 1..=60 {
+        r.act(Go((2, i)));
+    }
+    assert_eq!(r.state.back.len(), 50);
+    r.act(ClearHistory);
+    assert!(r.state.back.is_empty());
+}
+
+#[test]
+fn undo_and_stats_are_month_scoped() {
+    let mut r = reader();
+    let month = hijri(0).1;
+    r.act(Day(1));
+    assert_eq!(r.state.stats(&month), (0, 1, 1));
+    r.go((2, 286));
+    r.act(Finish);
+    assert_eq!(r.state.stats(&month), (1, 293, 1));
+    r.key(22, None, false);
+    assert_eq!(r.state.place, (2, 285));
+    assert_eq!(r.state.stats(&month), (0, 292, 1));
+    r.step(1);
+    r.act(Finish);
+    r.act(Day(1));
+    assert_eq!(r.state.stats(&month), (1, 293, 1));
+    r.show(Stats);
+    let file = tempfile::tempfile().unwrap();
+    for action in [Show(ConfirmUndo(1)), Undo(1)] {
+        draw(&mut r, &file, 360, 640, true);
+        let hit = r.hits.iter().find(|h| h.4 == action).unwrap();
+        r.pointer(hit.0 + 2, hit.1 + 2, 1);
+    }
+    assert_eq!(r.state.stats(&month), (0, 292, 1));
+    assert_eq!(r.state.stats("1400-01"), (0, 0, 0));
+}
+
+#[test]
+fn time_tracks_remaining_arabic_words() {
+    let mut r = reader();
+    for (i, &[first, last]) in PORTIONS.iter().enumerate() {
+        let count = std::iter::once(1)
+            .chain(first..=last)
+            .flat_map(|s| (1..=COUNTS[s - 1]).map(move |a| verse((s, a), 0)))
+            .map(|text| text.split_whitespace().count())
+            .sum::<usize>();
+        let total = daily_count(i + 1, (1, 1)).unwrap().1;
+        assert_eq!(r.minutes(i + 1, 1), count.div_ceil(90));
+        assert_eq!(
+            r.minutes(i + 1, total),
+            verse((last, COUNTS[last - 1]), 0)
+                .split_whitespace()
+                .count()
+                .div_ceil(90)
+        );
+    }
+    let before = r.minutes(1, 1);
+    r.act(Pace);
+    assert!(r.minutes(1, 1) < before);
 }
