@@ -12,7 +12,7 @@ cd quran-minimal
 ./run.sh run
 ```
 
-Run `./run.sh install` to add **Quran Reader Minimal** to your desktop menu and install `~/.local/bin/quran-minimal`. For a system package, see [Arch Linux](#arch-linux-10). Choose one installation method to avoid duplicate launchers.
+Run `./run.sh install` to add **Quran Reader Minimal** to your desktop menu and install `~/.local/bin/quran-minimal`. For a system package, see [Arch Linux](#arch-linux-11). Choose one installation method to avoid duplicate launchers.
 
 ## Reading and navigation
 
@@ -28,6 +28,8 @@ The window requests maximization. At 1920x1080 and scale 1 the library uses 260 
 | --- | --- |
 | Arrows, Page Up/Down, space, wheel | Move through verses or page through a long verse |
 | G or Ctrl+F | Search Arabic, English or Roman text, or enter a reference such as 2:255 |
+| Ctrl+Left, Ctrl+Right | Go back or forward after a jump |
+| U | Undo a new completion on its summary screen |
 | Home | Go to the first verse of the current surah |
 | L or / | Find a surah |
 | Enter, Esc | Open first visible result, close panel |
@@ -42,6 +44,10 @@ The window requests maximization. At 1920x1080 and scale 1 the library uses 260 
 
 Scroll within panels for more choices. The pronunciation guide is approximate.
 
+## Reading history
+
+Use **Ctrl+Left** after a search, bookmark, library jump or plan change. **Ctrl+Right** goes forward. Ordinary verse steps do not fill the history. A new jump clears the forward stack. **Aa > Reading history** lists recent locations and offers **Clear history**. Up to 50 jumps persist locally. Back and forward can restore an active daily portion in the same month.
+
 ## Daily reading
 
 Open **All 30 days** with **P**, or choose **Read portion** in the sidebar. Each day starts with all seven verses of Al-Fatihah and continues directly to its assigned surah or range. For example, Day 30 moves from 1:7 to 98:1. Previous takes you back across that boundary.
@@ -52,11 +58,23 @@ Reaching the final verse marks the day complete and leaves the verse visible. **
 
 The Umm al-Qura calendar follows Riyadh. Adjust the displayed Hijri date by up to two days in either direction under **Aa**. Day 30 remains available separately in shorter months.
 
+### Time, statistics and undo
+
+The daily footer estimates minutes left from Arabic words in the current and remaining verses, rounded up. The estimate disappears at completion. Open **Plan > Monthly statistics and undo** or use **Aa**. Click **Reading pace** to cycle through 60, 90, 120, 150 and 180 Arabic words per minute. The default is 90. Translation and pronunciation time are excluded.
+
+The current Hijri month shows completed portions, verses reached in the plan, and distinct dates with verse navigation. The verse total combines completed portions with saved positions in unfinished ones, including Al-Fatihah for each portion. Moving backward in an unfinished portion can reduce this count. Rereads do not inflate it. Active dates are recorded locally starting in 1.1.0.
+
+Choose **Undo** or press **U** on a new completion summary. To correct an earlier completion in this month, select its day in statistics and confirm. Both paths reopen the penultimate verse. Advancing to the last verse marks the portion complete again.
+
 ## Friday reading
 
 Choose **Friday** to read Al-Kahf, Ya-Sin and Al-Mulk. **Complete** marks the current surah and moves to the next unfinished one. Finishing all three restores your ordinary reading place. **Return** leaves early. Friday checks reset at Riyadh midnight.
 
 ## Local data and backups
+
+Automatic recovery works offline. On a changed save the reader keeps the prior profile in `previous.json`. It also keeps up to seven `daily-*.json` snapshots taken at the first save of each Riyadh day. If the profile is missing or unreadable, the reader tries the previous copy and then the newest readable snapshot. It preserves damaged data as `damaged-*.json` and shows a recovery notice. If none are usable it stops without resetting progress. For manual recovery, close the reader, keep a copy of the current profile, then copy the desired snapshot to `state.json`.
+
+These files contain local history and settings. Clearing navigation history affects the active profile. Older snapshots can retain those entries until rotation. Use export for a separate copy of bookmarks and monthly completions on another device.
 
 The profile is `$XDG_DATA_HOME/org.offline.QuranReader.Minimal`, normally under `~/.local/share`. Close the reader before using progress commands. Import validates the complete quran-reader-progress-v1 backup and merges bookmarks and monthly history. Device settings, current verse, unfinished day positions and Friday marks stay local. Only one instance can use the profile at a time. Export requires a new filename. The Aa menu also accepts absolute paths.
 
@@ -99,13 +117,13 @@ The original application code and documentation are available under the [MIT Lic
 
 The build pins all three editions and creates an indexed UTF-8 table for 114 surahs and 6,236 numbered verses. Search keys are normalized separately. Arabic text copyright [Tanzil Project](https://tanzil.net). English translation by Talal Itani, [ClearQuran](https://clearquran.com). Roman transliteration by [Risan and quran-json contributors](https://quran-json.risanb.com/#transliteration). Modus Operandi palette by Protesilaos Stavrou. See assets/NOTICE.txt in the source or NOTICE.txt in the archive.
 
-## Arch Linux 1.0
+## Arch Linux 1.1
 
 Build the package from the checkout as a regular user. Run the installation command from the repository root.
 
 ```bash
 ./packaging/arch/build.sh
-sudo pacman -U ./dist/quran-minimal-1.0.0-4-x86_64.pkg.tar.zst
+sudo pacman -U ./dist/quran-minimal-1.1.0-1-x86_64.pkg.tar.zst
 /usr/bin/quran-minimal --version
 /usr/bin/quran-minimal --verify
 ```
@@ -113,3 +131,9 @@ sudo pacman -U ./dist/quran-minimal-1.0.0-4-x86_64.pkg.tar.zst
 Launch Quran Reader Minimal from the menu or run `/usr/bin/quran-minimal`. The package keeps the existing Minimal profile. If you installed a per-user copy previously, close it and move its binary and desktop entry to a backup directory so they no longer shadow the packaged version. Leave the profile in place. Remove the system package with `sudo pacman -R quran-minimal`.
 
 To rebuild from the Arch source package, extract it and run `makepkg --check` in the directory containing PKGBUILD. Cargo needs cached crates or network access during the build. The installed app runs offline.
+
+## Optional SQLite trial
+
+Build with `cargo build --release --locked --features sqlite`. The resulting binary is `target/x86_64-unknown-linux-gnu/release/quran-minimal`. Check `--version` for the SQLite trial label. Standard builds still use JSON.
+
+The trial reads the standard state.json on first use and saves independently to org.offline.QuranReader.Minimal.SQLite under the same data directory. It keeps two transactional revisions of bookmarks, monthly completions, activity and plan positions, with remaining settings and navigation in the profile document. The monthly_totals view exposes completed portions by month. Seven daily JSON snapshots provide recovery outside the database. Close the trial before copying its files. The two builds do not sync. Use progress export and import for bookmarks and completed days.

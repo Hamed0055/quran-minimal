@@ -1,5 +1,4 @@
-// Use SQLite as a two-revision document store. The JSON representation is
-// shared with the standard build and the independent recovery snapshots.
+// Each revision owns its plan records. Deleting an expired revision cascades.
 use super::*;
 use rusqlite::{Connection, ErrorCode, OptionalExtension};
 use std::os::unix::fs::OpenOptionsExt;
@@ -12,26 +11,101 @@ fn connect(path: &Path) -> Result<Connection> {
         .mode(0o600)
         .open(path)?;
     let db = Connection::open(path)?;
-    db.execute_batch(
-        "PRAGMA journal_mode=WAL;
-        PRAGMA synchronous=FULL;
-        PRAGMA wal_autocheckpoint=16;
-        PRAGMA journal_size_limit=65536;
-        CREATE TABLE IF NOT EXISTS profiles (
-          revision INTEGER PRIMARY KEY, document BLOB NOT NULL
-        );",
-    )?;
+    let version: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if version > 1 {
+        anyhow::bail!(std::io::Error::other("Newer database schema"));
+    }
+    db.execute_batch(include_str!("schema.sql"))?;
     Ok(db)
+}
+
+fn restore(db: &Connection, id: i64, bytes: &[u8]) -> Result<State> {
+    let mut state = decode(bytes)?;
+    let mut stmt = db.prepare_cached("SELECT verse FROM bookmarks WHERE revision=?")?;
+    for row in stmt.query_map([id], |r| r.get::<_, String>(0))? {
+        state.progress.bookmarks.insert(row?);
+    }
+    for (sql, entries) in [
+        (
+            "SELECT month,day FROM completions WHERE revision=?",
+            &mut state.progress.months,
+        ),
+        (
+            "SELECT month,day FROM activity WHERE revision=?",
+            &mut state.activity,
+        ),
+    ] {
+        let mut stmt = db.prepare_cached(sql)?;
+        for row in stmt.query_map([id], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)? as usize))
+        })? {
+            let (month, day) = row?;
+            entries.entry(month).or_default().insert(day);
+        }
+    }
+    let mut stmt =
+        db.prepare_cached("SELECT day,month,surah,verse FROM positions WHERE revision=?")?;
+    let mut rows = stmt.query([id])?;
+    while let Some(row) = rows.next()? {
+        state.positions.insert(
+            row.get::<_, u32>(0)? as usize,
+            (
+                row.get(1)?,
+                (
+                    row.get::<_, u32>(2)? as usize,
+                    row.get::<_, u32>(3)? as usize,
+                ),
+            ),
+        );
+    }
+    Ok(state)
+}
+
+fn store(db: &Connection, state: &State, bytes: &[u8]) -> Result<()> {
+    let mut core = decode(bytes)?;
+    core.progress.bookmarks.clear();
+    core.progress.months.clear();
+    core.positions.clear();
+    core.activity.clear();
+    db.execute(
+        "INSERT INTO profiles(document) VALUES (?)",
+        [serde_json::to_vec(&core)?],
+    )?;
+    let id = db.last_insert_rowid();
+    let mut stmt = db.prepare_cached("INSERT INTO bookmarks VALUES (?,?)")?;
+    for verse in &state.progress.bookmarks {
+        stmt.execute((id, verse))?;
+    }
+    for (sql, entries) in [
+        (
+            "INSERT INTO completions VALUES (?,?,?)",
+            &state.progress.months,
+        ),
+        ("INSERT INTO activity VALUES (?,?,?)", &state.activity),
+    ] {
+        let mut stmt = db.prepare_cached(sql)?;
+        for (month, days) in entries {
+            for day in days {
+                stmt.execute((id, month, *day as i64))?;
+            }
+        }
+    }
+    let mut stmt = db.prepare_cached("INSERT INTO positions VALUES (?,?,?,?,?)")?;
+    for (day, (month, (s, a))) in &state.positions {
+        stmt.execute((id, *day as i64, month, *s as i64, *a as i64))?;
+    }
+    Ok(())
 }
 
 fn read(path: &Path) -> Result<Option<State>> {
     let db = connect(path)?;
-    let mut query = db.prepare("SELECT document FROM profiles ORDER BY revision DESC LIMIT 2")?;
+    let mut query =
+        db.prepare("SELECT revision,document FROM profiles ORDER BY revision DESC LIMIT 2")?;
     let mut rows = query.query([])?;
     let mut damaged = false;
     while let Some(row) = rows.next()? {
-        let bytes: Vec<u8> = row.get(0)?;
-        if let Ok(mut state) = decode(&bytes) {
+        let bytes: Vec<u8> = row.get(1)?;
+        if let Ok(mut state) = restore(&db, row.get(0)?, &bytes) {
             state.recovered = damaged;
             return Ok(Some(state));
         }
@@ -106,29 +180,31 @@ pub fn save(root: &Path, state: &State, day: i64) -> Result<()> {
         state.database.get_or_init(|| db)
     };
     let bytes = serde_json::to_vec(state)?;
-    let old: Option<Vec<u8>> = db
+    let record: Option<(i64, Vec<u8>)> = db
         .query_row(
-            "SELECT document FROM profiles ORDER BY revision DESC LIMIT 1",
+            "SELECT revision,document FROM profiles ORDER BY revision DESC LIMIT 1",
             [],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()?;
-    let source = old
-        .as_deref()
-        .filter(|v| decode(v).is_ok())
-        .unwrap_or(&bytes);
-    snapshot(root, day, source)?;
+    let old = match &record {
+        Some((id, doc)) if decode(doc).is_ok() => {
+            Some(serde_json::to_vec(&restore(db, *id, doc)?)?)
+        }
+        _ => None,
+    };
+    snapshot(root, day, old.as_deref().unwrap_or(&bytes))?;
     if old.as_ref() == Some(&bytes) {
         return Ok(());
     }
     let tx = db.unchecked_transaction()?;
-    if old.as_deref().is_some_and(|v| v != source) {
+    if record.is_some() && old.is_none() {
         tx.execute(
             "DELETE FROM profiles WHERE revision=(SELECT max(revision) FROM profiles)",
             [],
         )?;
     }
-    tx.execute("INSERT INTO profiles(document) VALUES (?1)", [bytes])?;
+    store(&tx, state, &bytes)?;
     tx.execute(
         "DELETE FROM profiles WHERE revision < (SELECT max(revision)-1 FROM profiles)",
         [],
@@ -152,13 +228,32 @@ mod tests {
         fs::create_dir(&root)?;
         let mut s = load(&root)?;
         assert_eq!(s.place, (2, 255));
+        s.progress.bookmarks.insert("2:255".into());
+        s.progress
+            .months
+            .entry("1448-01".into())
+            .or_default()
+            .insert(3);
+        s.activity.entry("1448-01".into()).or_default().insert(7);
+        s.positions.insert(1, ("1448-01".into(), (2, 3)));
         for i in 1..=10 {
             s.place = (2, i);
             save(&root, &s, i as i64)?;
         }
         assert_eq!(snapshots(&root)?.len(), 7);
         assert_eq!(load(&root)?.place, (2, 10));
+        assert_eq!(serde_json::to_vec(&load(&root)?)?, serde_json::to_vec(&s)?);
         let db = s.database.get().unwrap();
+        assert_eq!(
+            db.query_row("SELECT completed FROM monthly_totals", [], |row| row
+                .get::<_, i32>(0))?,
+            1
+        );
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM positions", [], |row| row
+                .get::<_, i32>(0))?,
+            2
+        );
         assert_eq!(
             db.query_row("SELECT count(*) FROM profiles", [], |row| row
                 .get::<_, i32>(0))?,

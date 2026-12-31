@@ -1,6 +1,6 @@
 pkgname=quran-minimal
-pkgver=1.0.0
-pkgrel=4
+pkgver=1.1.0
+pkgrel=1
 pkgdesc='Offline Quran reader with Arabic, English and pronunciation for Wayland'
 arch=('x86_64')
 url='https://github.com/Hamed0055/quran-minimal'
@@ -9,7 +9,7 @@ makedepends=('rust>=1:1.95.0')
 checkdepends=('desktop-file-utils')
 options=('!strip' '!debug' '!lto')
 source=("$pkgname-$pkgver.tar.gz")
-sha256sums=('0c5840d49f3361fbd5194ffe147a3389056cf66e0493ed9cd1358f495e4ab66e')
+sha256sums=('d72b8eb5bc5f1a11bbd965d99694aa62c3fb10f321b03411736e2a18b76a8b2b')
 
 build() {
     cd "$pkgname-$pkgver"
