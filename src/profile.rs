@@ -38,6 +38,7 @@ fn decode(bytes: &[u8]) -> Result<State> {
     Ok(s)
 }
 
+#[cfg(not(feature = "sqlite"))]
 pub fn load(root: &Path) -> Result<State> {
     if !root.try_exists()? {
         return Ok(State::default());
@@ -83,6 +84,7 @@ pub fn load(root: &Path) -> Result<State> {
     )
 }
 
+#[cfg(not(feature = "sqlite"))]
 pub fn save(root: &Path, state: &State, day: i64) -> Result<()> {
     fs::create_dir_all(root)?;
     let path = root.join("state.json");
@@ -92,15 +94,7 @@ pub fn save(root: &Path, state: &State, day: i64) -> Result<()> {
     } else {
         None
     };
-    let snapshot = root.join(format!("daily-{day:010}.json"));
-    if !snapshot.try_exists()? {
-        let source = old.as_deref().unwrap_or(&bytes);
-        decode(source)?;
-        atomic(&snapshot, source)?;
-        for expired in snapshots(root)?.into_iter().skip(7) {
-            fs::remove_file(expired)?;
-        }
-    }
+    snapshot(root, day, old.as_deref().unwrap_or(&bytes))?;
     if let Some(old) = old {
         if old == bytes {
             return Ok(());
@@ -121,7 +115,7 @@ pub fn save(root: &Path, state: &State, day: i64) -> Result<()> {
     atomic(&path, &bytes)
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(feature = "sqlite")))]
 mod tests {
     use super::*;
     #[test]
@@ -154,3 +148,20 @@ mod tests {
         Ok(())
     }
 }
+
+fn snapshot(root: &Path, day: i64, source: &[u8]) -> Result<()> {
+    let snapshot = root.join(format!("daily-{day:010}.json"));
+    if !snapshot.try_exists()? {
+        decode(source)?;
+        atomic(&snapshot, source)?;
+        for expired in snapshots(root)?.into_iter().skip(7) {
+            fs::remove_file(expired)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "sqlite")]
+mod sqlite;
+#[cfg(feature = "sqlite")]
+pub use sqlite::{load, save};

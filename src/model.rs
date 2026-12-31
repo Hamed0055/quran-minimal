@@ -124,6 +124,9 @@ pub struct Backup {
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct State {
+    #[cfg(feature = "sqlite")]
+    #[serde(skip)]
+    pub database: std::cell::OnceCell<rusqlite::Connection>,
     pub options: Settings,
     pub place: Place,
     pub progress: Backup,
@@ -146,7 +149,11 @@ pub fn dir() -> PathBuf {
             PathBuf::from(std::env::var_os("HOME").expect("Set HOME or XDG_DATA_HOME"))
                 .join(".local/share")
         })
-        .join("org.offline.QuranReader.Minimal")
+        .join(if cfg!(feature = "sqlite") {
+            "org.offline.QuranReader.Minimal.SQLite"
+        } else {
+            "org.offline.QuranReader.Minimal"
+        })
 }
 pub fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     use std::io::Write;

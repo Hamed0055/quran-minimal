@@ -1,0 +1,182 @@
+// Use SQLite as a two-revision document store. The JSON representation is
+// shared with the standard build and the independent recovery snapshots.
+use super::*;
+use rusqlite::{Connection, ErrorCode, OptionalExtension};
+use std::os::unix::fs::OpenOptionsExt;
+
+fn connect(path: &Path) -> Result<Connection> {
+    fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(path)?;
+    let db = Connection::open(path)?;
+    db.execute_batch(
+        "PRAGMA journal_mode=WAL;
+        PRAGMA synchronous=FULL;
+        PRAGMA wal_autocheckpoint=16;
+        PRAGMA journal_size_limit=65536;
+        CREATE TABLE IF NOT EXISTS profiles (
+          revision INTEGER PRIMARY KEY, document BLOB NOT NULL
+        );",
+    )?;
+    Ok(db)
+}
+
+fn read(path: &Path) -> Result<Option<State>> {
+    let db = connect(path)?;
+    let mut query = db.prepare("SELECT document FROM profiles ORDER BY revision DESC LIMIT 2")?;
+    let mut rows = query.query([])?;
+    let mut damaged = false;
+    while let Some(row) = rows.next()? {
+        let bytes: Vec<u8> = row.get(0)?;
+        if let Ok(mut state) = decode(&bytes) {
+            state.recovered = damaged;
+            return Ok(Some(state));
+        }
+        damaged = true;
+    }
+    ensure!(!damaged, "Both profile revisions are unreadable");
+    Ok(None)
+}
+
+pub fn load(root: &Path) -> Result<State> {
+    let path = root.join("reader.sqlite3");
+    let mut damaged = false;
+    if path.try_exists()? {
+        match read(&path) {
+            Ok(Some(s)) => return Ok(s),
+            Ok(None) => (),
+            Err(err) => {
+                if let Some(sql) = err.downcast_ref::<rusqlite::Error>() {
+                    if !matches!(
+                        sql.sqlite_error_code(),
+                        Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase)
+                    ) {
+                        return Err(err);
+                    }
+                } else if err.downcast_ref::<std::io::Error>().is_some() {
+                    return Err(err);
+                }
+                damaged = true;
+            }
+        }
+    }
+    let files = snapshots(root)?;
+    if damaged || !files.is_empty() {
+        for source in files {
+            if let Ok(mut s) = fs::read(source)
+                .map_err(anyhow::Error::from)
+                .and_then(|v| decode(&v))
+            {
+                if damaged {
+                    let quarantine = tempfile::Builder::new()
+                        .prefix("damaged-")
+                        .tempdir_in(root)?
+                        .keep();
+                    for name in ["reader.sqlite3", "reader.sqlite3-wal", "reader.sqlite3-shm"] {
+                        if root.join(name).try_exists()? {
+                            fs::rename(root.join(name), quarantine.join(name))?;
+                        }
+                    }
+                }
+                s.recovered = true;
+                return Ok(s);
+            }
+        }
+        anyhow::bail!("No usable daily snapshot. The SQLite profile was preserved.");
+    }
+    let original = root
+        .with_file_name("org.offline.QuranReader.Minimal")
+        .join("state.json");
+    if original.try_exists()? {
+        decode(&fs::read(original)?)
+    } else {
+        Ok(State::default())
+    }
+}
+
+pub fn save(root: &Path, state: &State, day: i64) -> Result<()> {
+    fs::create_dir_all(root)?;
+    let db = if let Some(db) = state.database.get() {
+        db
+    } else {
+        let db = connect(&root.join("reader.sqlite3"))?;
+        state.database.get_or_init(|| db)
+    };
+    let bytes = serde_json::to_vec(state)?;
+    let old: Option<Vec<u8>> = db
+        .query_row(
+            "SELECT document FROM profiles ORDER BY revision DESC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let source = old
+        .as_deref()
+        .filter(|v| decode(v).is_ok())
+        .unwrap_or(&bytes);
+    snapshot(root, day, source)?;
+    if old.as_ref() == Some(&bytes) {
+        return Ok(());
+    }
+    let tx = db.unchecked_transaction()?;
+    if old.as_deref().is_some_and(|v| v != source) {
+        tx.execute(
+            "DELETE FROM profiles WHERE revision=(SELECT max(revision) FROM profiles)",
+            [],
+        )?;
+    }
+    tx.execute("INSERT INTO profiles(document) VALUES (?1)", [bytes])?;
+    tx.execute(
+        "DELETE FROM profiles WHERE revision < (SELECT max(revision)-1 FROM profiles)",
+        [],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn migration_and_corruption_recovery() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let legacy = temp.path().join("org.offline.QuranReader.Minimal");
+        fs::create_dir(&legacy)?;
+        let old = legacy.join("state.json");
+        let bytes = br#"{"place":[2,255],"wpm":120}"#;
+        fs::write(&old, bytes)?;
+        let root = temp.path().join("trial");
+        fs::create_dir(&root)?;
+        let mut s = load(&root)?;
+        assert_eq!(s.place, (2, 255));
+        for i in 1..=10 {
+            s.place = (2, i);
+            save(&root, &s, i as i64)?;
+        }
+        assert_eq!(snapshots(&root)?.len(), 7);
+        assert_eq!(load(&root)?.place, (2, 10));
+        let db = s.database.get().unwrap();
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM profiles", [], |row| row
+                .get::<_, i32>(0))?,
+            2
+        );
+        db.execute("UPDATE profiles SET document=x'00' WHERE revision=(SELECT max(revision) FROM profiles)",[])?;
+        drop(s);
+        let restored = load(&root)?;
+        assert_eq!(restored.place, (2, 9));
+        assert!(restored.recovered);
+        save(&root, &restored, 10)?;
+        drop(restored);
+        fs::write(root.join("reader.sqlite3"), b"corrupt sqlite")?;
+        let fallback = load(&root)?;
+        assert!(fallback.recovered);
+        assert_eq!(fallback.place, (2, 9));
+        assert_eq!(fallback.wpm, 120);
+        assert_eq!(fs::read(old)?, bytes);
+        Ok(())
+    }
+}

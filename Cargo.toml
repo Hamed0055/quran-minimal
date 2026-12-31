@@ -22,6 +22,7 @@ unicode-normalization = "0.1"
 sha2 = "0.10"
 anyhow = "1"
 tempfile = "3"
+rusqlite = { version = "0.44.0", features = ["bundled"], optional = true }
 
 [profile.dev]
 debug = 0
@@ -38,3 +39,6 @@ anyhow = "1"
 
 [dev-dependencies]
 png="0.18"
+
+[features]
+sqlite = ["dep:rusqlite"]

@@ -12,7 +12,15 @@ fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let arg = args.next();
     if matches!(arg.as_deref(), Some("--version" | "-V")) {
-        println!("quran-minimal {}", env!("CARGO_PKG_VERSION"));
+        println!(
+            "quran-minimal {}{}",
+            env!("CARGO_PKG_VERSION"),
+            if cfg!(feature = "sqlite") {
+                " (SQLite trial)"
+            } else {
+                ""
+            }
+        );
         return Ok(());
     }
     if arg.as_deref() == Some("--notices") {
