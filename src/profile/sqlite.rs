@@ -171,7 +171,7 @@ pub fn load(root: &Path) -> Result<State> {
     }
 }
 
-pub fn save(root: &Path, state: &State, day: i64) -> Result<()> {
+pub fn save(root: &Path, state: &State, day: i64, bytes: &[u8]) -> Result<()> {
     fs::create_dir_all(root)?;
     let db = if let Some(db) = state.database.get() {
         db
@@ -179,32 +179,38 @@ pub fn save(root: &Path, state: &State, day: i64) -> Result<()> {
         let db = connect(&root.join("reader.sqlite3"))?;
         state.database.get_or_init(|| db)
     };
-    let bytes = serde_json::to_vec(state)?;
-    let record: Option<(i64, Vec<u8>)> = db
-        .query_row(
-            "SELECT revision,document FROM profiles ORDER BY revision DESC LIMIT 1",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .optional()?;
-    let old = match &record {
-        Some((id, doc)) if decode(doc).is_ok() => {
-            Some(serde_json::to_vec(&restore(db, *id, doc)?)?)
+    // After the first successful commit we already have the prior revision.
+    let damaged = if let Some((_, old)) = &state.last_saved {
+        snapshot(root, day, old)?;
+        false
+    } else {
+        let record: Option<(i64, Vec<u8>)> = db
+            .query_row(
+                "SELECT revision,document FROM profiles ORDER BY revision DESC LIMIT 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let old = match &record {
+            Some((id, doc)) if decode(doc).is_ok() => {
+                Some(serde_json::to_vec(&restore(db, *id, doc)?)?)
+            }
+            _ => None,
+        };
+        snapshot(root, day, old.as_deref().unwrap_or(bytes))?;
+        if old.as_deref() == Some(bytes) {
+            return Ok(());
         }
-        _ => None,
+        record.is_some() && old.is_none()
     };
-    snapshot(root, day, old.as_deref().unwrap_or(&bytes))?;
-    if old.as_ref() == Some(&bytes) {
-        return Ok(());
-    }
     let tx = db.unchecked_transaction()?;
-    if record.is_some() && old.is_none() {
+    if damaged {
         tx.execute(
             "DELETE FROM profiles WHERE revision=(SELECT max(revision) FROM profiles)",
             [],
         )?;
     }
-    store(&tx, state, &bytes)?;
+    store(&tx, state, bytes)?;
     tx.execute(
         "DELETE FROM profiles WHERE revision < (SELECT max(revision)-1 FROM profiles)",
         [],
@@ -238,7 +244,7 @@ mod tests {
         s.positions.insert(1, ("1448-01".into(), (2, 3)));
         for i in 1..=10 {
             s.place = (2, i);
-            save(&root, &s, i as i64)?;
+            s.save_in(&root, i as i64)?;
         }
         assert_eq!(snapshots(&root)?.len(), 7);
         assert_eq!(load(&root)?.place, (2, 10));
@@ -261,10 +267,10 @@ mod tests {
         );
         db.execute("UPDATE profiles SET document=x'00' WHERE revision=(SELECT max(revision) FROM profiles)",[])?;
         drop(s);
-        let restored = load(&root)?;
+        let mut restored = load(&root)?;
         assert_eq!(restored.place, (2, 9));
         assert!(restored.recovered);
-        save(&root, &restored, 10)?;
+        restored.save_in(&root, 10)?;
         drop(restored);
         fs::write(root.join("reader.sqlite3"), b"corrupt sqlite")?;
         let fallback = load(&root)?;

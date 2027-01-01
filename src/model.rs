@@ -124,6 +124,9 @@ pub struct Backup {
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct State {
+    // Only the locked reader writes this profile. Never persist the cache itself.
+    #[serde(skip)]
+    pub last_saved: Option<(i64, Vec<u8>)>,
     #[cfg(feature = "sqlite")]
     #[serde(skip)]
     pub database: std::cell::OnceCell<rusqlite::Connection>,
@@ -186,8 +189,21 @@ impl State {
         s.refresh();
         Ok(s)
     }
-    pub fn save(&self) -> Result<()> {
-        crate::profile::save(&dir(), self, riyadh())
+    pub fn save(&mut self) -> Result<()> {
+        self.save_in(&dir(), riyadh())
+    }
+    pub fn save_in(&mut self, root: &Path, day: i64) -> Result<()> {
+        let bytes = serde_json::to_vec(&self)?;
+        if self
+            .last_saved
+            .as_ref()
+            .is_some_and(|(date, old)| *date == day && old == &bytes)
+        {
+            return Ok(());
+        }
+        crate::profile::save(root, self, day, &bytes)?;
+        self.last_saved = Some((day, bytes));
+        Ok(())
     }
     pub fn refresh(&mut self) {
         let date = riyadh().to_string();

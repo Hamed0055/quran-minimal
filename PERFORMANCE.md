@@ -22,3 +22,18 @@ Measured on the local x86-64 machine with isolated profiles, KWin virtual output
 | Multilingual search | 12.94 | 15.89 |
 
 Run the two opt-in benchmarks with `cargo test --release --locked -- --ignored --nocapture --test-threads=1`. Set QURAN_TIMING=1 to log first buffer and callback times. No measurements here establish a hard memory cap, physical display latency, or performance across other compositors.
+
+## Profile saves after 1.1.0
+
+The reader keeps one serialized copy of the last successfully saved state in memory. This allows repeated save requests on the same day to skip storage access. SQLite can also use that copy for the next daily snapshot without querying the previous revision. Changed saves still write complete revisions.
+
+Median save time in microseconds on local NVMe storage, measured with four alternating release-mode runs per build and 80 calls per case. The large profile contains 1,000 bookmarks and 720 completed portions. Measurements exclude rendering and the 350 ms debounce.
+
+| Profile | JSON 1.1.0 | JSON optimized | SQLite 1.1.0 | SQLite optimized |
+|---|---:|---:|---:|---:|
+| Small, unchanged | 8.14 | 0.84 | 19.93 | 0.82 |
+| Large, unchanged | 25.09 | 16.82 | 498.22 | 17.02 |
+| Small, changed | 705.61 | 694.66 | 679.31 | 607.50 |
+| Large, changed | 1040.67 | 1053.61 | 4550.61 | 4015.69 |
+
+The small changes in JSON write time were within a few percent in either direction. These measurements describe save calls, not overall reading speed.

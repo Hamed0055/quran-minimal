@@ -123,7 +123,7 @@ Build the package from the checkout as a regular user. Run the installation comm
 
 ```bash
 ./packaging/arch/build.sh
-sudo pacman -U ./dist/quran-minimal-1.1.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./dist/quran-minimal-1.1.0-2-x86_64.pkg.tar.zst
 /usr/bin/quran-minimal --version
 /usr/bin/quran-minimal --verify
 ```

@@ -85,16 +85,15 @@ pub fn load(root: &Path) -> Result<State> {
 }
 
 #[cfg(not(feature = "sqlite"))]
-pub fn save(root: &Path, state: &State, day: i64) -> Result<()> {
+pub fn save(root: &Path, _state: &State, day: i64, bytes: &[u8]) -> Result<()> {
     fs::create_dir_all(root)?;
     let path = root.join("state.json");
-    let bytes = serde_json::to_vec(state)?;
     let old = if path.try_exists()? {
         Some(fs::read(&path)?)
     } else {
         None
     };
-    snapshot(root, day, old.as_deref().unwrap_or(&bytes))?;
+    snapshot(root, day, old.as_deref().unwrap_or(bytes))?;
     if let Some(old) = old {
         if old == bytes {
             return Ok(());
@@ -112,7 +111,7 @@ pub fn save(root: &Path, state: &State, day: i64) -> Result<()> {
             atomic(&previous, &old)?;
         }
     }
-    atomic(&path, &bytes)
+    atomic(&path, bytes)
 }
 
 #[cfg(all(test, not(feature = "sqlite")))]
@@ -125,7 +124,7 @@ mod tests {
         let mut s = State::default();
         for day in 1..=10 {
             s.place = (2, day);
-            save(root, &s, day as i64)?;
+            s.save_in(root, day as i64)?;
         }
         assert_eq!(snapshots(root)?.len(), 7);
         fs::write(root.join("state.json"), b"{")?;
@@ -165,3 +164,22 @@ fn snapshot(root: &Path, day: i64, source: &[u8]) -> Result<()> {
 mod sqlite;
 #[cfg(feature = "sqlite")]
 pub use sqlite::{load, save};
+
+#[cfg(test)]
+#[test]
+fn unchanged_state_still_snapshots_on_a_new_day() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut s = State {
+        place: (2, 255),
+        ..Default::default()
+    };
+    let blocked = dir.path().join("blocked");
+    fs::write(&blocked, b"occupied")?;
+    assert!(s.save_in(&blocked, 1).is_err());
+    s.save_in(dir.path(), 1)?;
+    s.save_in(dir.path(), 1)?;
+    s.save_in(dir.path(), 2)?;
+    assert_eq!(snapshots(dir.path())?.len(), 2);
+    assert_eq!(load(dir.path())?.place, (2, 255));
+    Ok(())
+}
