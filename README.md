@@ -1,6 +1,15 @@
 # Quran Reader Minimal
 
-Read all 114 surahs and 6,236 verses offline on x86-64 Linux (Wayland) and Windows 11. The native Rust application shares its text renderer and reading tools across platforms. Arabic, English, transliteration and the default fonts are embedded in the executable. Reading and search work without an account or network connection.
+[![Release](https://img.shields.io/github/v/release/Hamed0055/quran-minimal?label=release)](https://github.com/Hamed0055/quran-minimal/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Hamed0055/quran-minimal/total)](https://github.com/Hamed0055/quran-minimal/releases)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-203fa9)](#downloads-and-supported-platforms)
+[![MIT](https://img.shields.io/badge/code-MIT-26745a)](LICENSE)
+
+**[Read online](https://hamed0055.github.io/quran-minimal/reader.html)** · [English website](https://hamed0055.github.io/quran-minimal/) · [الموقع بالعربية](https://hamed0055.github.io/quran-minimal/ar/) · [دليل الاستخدام](README.ar.md)
+
+Read all 114 surahs and 6,236 verses offline on x86-64 Linux (Wayland) and Windows 10 or 11. The native Rust application shares its text renderer and reading tools across platforms. Arabic, English, transliteration and the default fonts are embedded in the executable. Reading and search work without an account or network connection.
+
+Prefer a browser? Open the [web reader](https://hamed0055.github.io/quran-minimal/reader.html) or choose **Save offline HTML** on the [website](https://hamed0055.github.io/quran-minimal/). The single file includes all three text layers and fonts. Browser storage and desktop profiles are separate.
 
 ## Downloads and supported platforms
 
@@ -10,13 +19,19 @@ Read all 114 surahs and 6,236 verses offline on x86-64 Linux (Wayland) and Windo
 | --- | --- | --- |
 | Debian 12 Bookworm and 13 Trixie, amd64 | [Debian package](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/quran-minimal_1.1.0-1_amd64.deb) | [APT instructions](#install-on-debian) |
 | Arch Linux x86-64 | [Pacman package](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/quran-minimal-1.1.0-3-x86_64.pkg.tar.zst) | [Pacman instructions](#install-on-arch-linux) |
-| Windows 11 x64 | [Portable ZIP](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/QuranMinimal-Windows-x64.zip) or [standalone EXE](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/QuranMinimal.exe) | [Windows instructions](#windows-11-x64) |
+| Windows 10 and 11 x64 | [Portable ZIP](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/QuranMinimal-Windows-x64.zip) or [standalone EXE](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/QuranMinimal.exe) | [Windows instructions](#windows-10-and-11-x64) |
 
-All Linux builds require a **Wayland session with XDG Shell**. Run `echo "$XDG_SESSION_TYPE"` in a desktop terminal to check for `wayland`. Ubuntu and Linux Mint on amd64 may run the Debian package under Wayland, but have not been tested. Windows 10 compatibility is also unverified. There are no ARM or 32-bit builds.
+All Linux builds require a **Wayland session with XDG Shell**. Run `echo "$XDG_SESSION_TYPE"` in a desktop terminal to check for `wayland`. Ubuntu and Linux Mint on amd64 may run the Debian package under Wayland, but have not been tested. The project owner tested the EXE on a Windows 10 computer. Windows 11 was tested in a virtual machine. There are no ARM or 32-bit builds.
 
 Other Linux downloads include the [portable x86-64 build](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/quran-minimal-1.1.0-linux-x86_64.tar.gz), the [optional SQLite trial](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/quran-minimal-sqlite-1.1.0-linux-x86_64.tar.gz) and the [Arch source package](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/quran-minimal-1.1.0-3.src.tar.gz). Extract a portable archive into a new directory, verify its contents with `sha256sum -c SHA256SUMS` inside the extracted folder and run `./quran-minimal` or `./quran-minimal-sqlite`. The [SQLite trial](#optional-sqlite-trial-on-linux) stores progress separately.
 
 Download [SHA256SUMS](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/SHA256SUMS) alongside your package. Check that the chosen file reports `OK` before installation. Close the reader before upgrading. Keep the profile directory to retain progress.
+
+## Desktop preview
+
+[![Al-Fatihah in Arabic with the English translation and surah library](docs/reader.png)](https://hamed0055.github.io/quran-minimal/reader.html)
+
+[View the compact 4:3 layout with a long verse](docs/verse.png). In a [Full HD Linux test](PERFORMANCE.md), the reader process used about 8 MiB of resident memory. Graphics buffers and the compositor use additional memory.
 
 ## Install on Debian
 
@@ -44,7 +59,7 @@ sudo pacman -U ./quran-minimal-1.1.0-3-x86_64.pkg.tar.zst
 
 Launch **Quran Reader Minimal** from the applications menu. If you previously used `./run.sh install`, see the [per-user installation notes](#arch-linux-11) to avoid shadowing the packaged executable.
 
-## Windows 11 x64
+## Windows 10 and 11 x64
 
 To check the download in PowerShell, compare the two hashes below. They should match exactly apart from letter case.
 

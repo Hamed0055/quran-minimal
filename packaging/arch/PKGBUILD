@@ -9,7 +9,7 @@ makedepends=('rust>=1:1.95.0')
 checkdepends=('desktop-file-utils')
 options=('!strip' '!debug' '!lto')
 source=("$pkgname-$pkgver.tar.gz")
-sha256sums=('ecf129ee13cf39e70140d5f13a64d043afbb5928c2c5dd49d302ebc137e46cd5')
+sha256sums=('92b1fc9061e1bbaa733319201bb37ab65c89e98ab77cc5f27f8090253dfe09e2')
 
 build() {
     cd "$pkgname-$pkgver"
