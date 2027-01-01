@@ -145,18 +145,23 @@ pub struct State {
     pub friday: BTreeSet<usize>,
 }
 pub fn dir() -> PathBuf {
-    std::env::var_os("XDG_DATA_HOME")
+    #[cfg(windows)]
+    let root = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .expect("LOCALAPPDATA missing");
+    #[cfg(unix)]
+    let root = std::env::var_os("XDG_DATA_HOME")
         .filter(|p| Path::new(p).is_absolute())
         .map(PathBuf::from)
         .unwrap_or_else(|| {
             PathBuf::from(std::env::var_os("HOME").expect("Set HOME or XDG_DATA_HOME"))
                 .join(".local/share")
-        })
-        .join(if cfg!(feature = "sqlite") {
-            "org.offline.QuranReader.Minimal.SQLite"
-        } else {
-            "org.offline.QuranReader.Minimal"
-        })
+        });
+    root.join(if cfg!(feature = "sqlite") {
+        "org.offline.QuranReader.Minimal.SQLite"
+    } else {
+        "org.offline.QuranReader.Minimal"
+    })
 }
 pub fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     use std::io::Write;

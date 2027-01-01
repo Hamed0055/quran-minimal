@@ -1,9 +1,11 @@
 // Each revision owns its plan records. Deleting an expired revision cascades.
 use super::*;
 use rusqlite::{Connection, ErrorCode, OptionalExtension};
+#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
 
 fn connect(path: &Path) -> Result<Connection> {
+    #[cfg(unix)]
     fs::OpenOptions::new()
         .write(true)
         .create(true)

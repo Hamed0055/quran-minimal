@@ -1,6 +1,8 @@
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 mod canvas;
 mod fold;
 mod model;
+#[cfg_attr(windows, path = "windows.rs")]
 mod platform;
 mod profile;
 mod reference;
@@ -9,6 +11,14 @@ mod ui;
 use anyhow::{ensure, Result};
 use model::*;
 fn main() -> Result<()> {
+    let result = start();
+    #[cfg(windows)]
+    if let Err(e) = &result {
+        platform::report(&format!("{e:#}"));
+    }
+    result
+}
+fn start() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let arg = args.next();
     if matches!(arg.as_deref(), Some("--version" | "-V")) {

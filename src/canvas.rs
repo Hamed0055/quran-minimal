@@ -1,7 +1,13 @@
 use crate::render::{mask, Fonts};
-use std::{collections::HashMap, fs::File, os::unix::fs::FileExt};
+use std::collections::HashMap;
+#[cfg(unix)]
+use std::{fs::File, os::unix::fs::FileExt};
+
 pub struct Frame<'a> {
+    #[cfg(unix)]
     pub file: &'a File,
+    #[cfg(windows)]
+    pub pixels: &'a mut [u8],
     pub width: i32,
     pub height: i32,
     pub scale: i32,
@@ -128,7 +134,10 @@ impl Canvas {
     // and against the possibly older available backing store.
     pub fn flush(&mut self, frame: Frame) -> std::io::Result<Vec<(i32, i32)>> {
         let Frame {
+            #[cfg(unix)]
             file,
+            #[cfg(windows)]
+            pixels,
             width,
             height,
             scale: s,
@@ -269,7 +278,11 @@ impl Canvas {
                     }
                 }
             }
-            file.write_all_at(&data, (stride * a as usize) as u64)?;
+            let start = stride * a as usize;
+            #[cfg(unix)]
+            file.write_all_at(&data, start as u64)?;
+            #[cfg(windows)]
+            pixels[start..start + data.len()].copy_from_slice(&data);
         }
         self.previous[slot] = std::mem::take(&mut self.items);
         self.last = slot;

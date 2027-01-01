@@ -27,7 +27,16 @@ fn local(n: usize) -> Option<Face<'static>> {
             "TTF/DejaVuSans.ttf",
             "TTF/DejaVuSans.ttf",
         ][n];
+        #[cfg(unix)]
         let file = std::path::Path::new("/usr/share/fonts").join(path);
+        #[cfg(windows)]
+        let file = std::path::PathBuf::from(std::env::var_os("WINDIR")?)
+            .join("Fonts")
+            .join(if n == 4 {
+                "arial.ttf"
+            } else {
+                path.split('/').next_back()?
+            });
         let file = if n == 4 {
             std::env::var_os("QURAN_ARABIC_FONT")
                 .map(std::path::PathBuf::from)

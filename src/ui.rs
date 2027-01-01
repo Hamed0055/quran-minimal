@@ -1033,8 +1033,10 @@ impl Reader {
             self.button(x, 8, len, title, act, act == Focus && self.focus);
             x += 4 + len
         }
-        self.button(w - 72, 8, 31, "[]", Maximize, false);
-        self.button(w - 37, 8, 30, "x", Quit, false);
+        if cfg!(unix) {
+            self.button(w - 72, 8, 31, "[]", Maximize, false);
+            self.button(w - 37, 8, 30, "x", Quit, false);
+        }
     }
     fn overlay(&mut self, w: i32, h: i32) {
         self.hits.retain(|hit| hit.1 == 8);
@@ -1360,5 +1362,5 @@ impl Reader {
         }
     }
 }
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;
