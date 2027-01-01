@@ -2,7 +2,37 @@
 
 Read all 114 surahs and 6,236 verses offline on x86-64 Linux (Wayland) and Windows 11. The native Rust application shares its text renderer and reading tools across platforms. Arabic, English, transliteration and the default fonts are embedded in the executable. Reading and search work without an account or network connection.
 
+## Downloads
+
+[Latest release · v1.1.0-3](https://github.com/Hamed0055/quran-minimal/releases/tag/v1.1.0-3) includes the first native Windows build and more efficient progress saves. Both downloads use local JSON profiles.
+
+| Platform | Download | Get started |
+| --- | --- | --- |
+| Windows 11 x64 | [Portable ZIP](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/QuranMinimal-Windows-x64.zip) | Extract the folder and run `QuranMinimal.exe`. |
+| Arch Linux x86-64 | [Pacman package](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/quran-minimal-1.1.0-3-x86_64.pkg.tar.zst) | Use a Wayland session and follow the [installation steps](#install-on-arch-linux). |
+
+Download [SHA256SUMS](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/SHA256SUMS) alongside your file to verify it. Close the reader before upgrading. Keep your profile directory to retain your progress.
+
+## Install on Arch Linux
+
+Run these commands from the download directory. For an existing Pacman installation, the same command upgrades the package.
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS
+sudo pacman -U ./quran-minimal-1.1.0-3-x86_64.pkg.tar.zst
+/usr/bin/quran-minimal --verify
+```
+
+Launch **Quran Reader Minimal** from the applications menu. If you previously used `./run.sh install`, see the [per-user installation notes](#arch-linux-11) to avoid shadowing the packaged executable.
+
 ## Windows 11 x64
+
+To check the download in PowerShell, compare the two hashes below. They should match exactly apart from letter case.
+
+```powershell
+Get-FileHash .\QuranMinimal-Windows-x64.zip -Algorithm SHA256
+Select-String -Path .\SHA256SUMS -SimpleMatch 'QuranMinimal-Windows-x64.zip'
+```
 
 Extract `QuranMinimal-Windows-x64.zip` and open `Quran Reader Minimal\QuranMinimal.exe`. The portable build uses the native Windows title bar, keyboard, mouse and clipboard. It does not require an installer, a browser, Wine or an internet connection. The EXE is unsigned.
 
@@ -10,7 +40,7 @@ The Windows profile lives in `%LOCALAPPDATA%\org.offline.QuranReader.Minimal`. T
 
 To cross-compile from Linux, install LLVM-MinGW, zip and Rust with the `x86_64-pc-windows-gnullvm` standard library. Put the LLVM-MinGW binaries on PATH and run `./packaging/windows/build.sh`. If the target standard library is unavailable, use a nightly compiler with rust-src and run `BUILD_STD=1 ./packaging/windows/build.sh`. The script embeds the app icon and writes the archive under `dist/`.
 
-## Linux quick start
+## Build from source on Linux
 
 Use a Wayland session with XDG Shell and shared memory. On Arch Linux install `base-devel`, `rust`, `git` and `desktop-file-utils` first. Cargo needs network access on the first build unless the locked dependencies are cached.
 
@@ -84,7 +114,7 @@ Automatic recovery works offline. On a changed save the reader keeps the prior p
 
 These files contain local history and settings. Clearing navigation history affects the active profile. Older snapshots can retain those entries until rotation. Use export for a separate copy of bookmarks and monthly completions on another device.
 
-The profile is `$XDG_DATA_HOME/org.offline.QuranReader.Minimal`, normally under `~/.local/share`. Close the reader before using progress commands. Import validates the complete quran-reader-progress-v1 backup and merges bookmarks and monthly history. Device settings, current verse, unfinished day positions and Friday marks stay local. Only one instance can use the profile at a time. Export requires a new filename. The Aa menu also accepts absolute paths.
+On Linux the profile is `$XDG_DATA_HOME/org.offline.QuranReader.Minimal`, normally under `~/.local/share`. Close the reader before using progress commands. Import validates the complete quran-reader-progress-v1 backup and merges bookmarks and monthly history. Device settings, current verse, unfinished day positions and Friday marks stay local. Only one instance can use the profile at a time. Export requires a new filename. The Aa menu also accepts absolute paths.
 
 ```bash
 quran-minimal --version
@@ -95,7 +125,7 @@ quran-minimal --verify
 quran-minimal --notices
 ```
 
-## Build and install
+## Linux build and portable export
 
 Use current stable Rust with the x86_64-unknown-linux-gnu target, static glibc development archives, Cargo, a C linker, Bash and binutils. The first build needs access to the locked crates unless cached. Code - OSS tasks call the same script.
 
@@ -140,7 +170,7 @@ Launch Quran Reader Minimal from the menu or run `/usr/bin/quran-minimal`. The p
 
 To rebuild from the Arch source package, extract it and run `makepkg --check` in the directory containing PKGBUILD. Cargo needs cached crates or network access during the build. The installed app runs offline.
 
-## Optional SQLite trial
+## Optional SQLite trial on Linux
 
 Build with `cargo build --release --locked --features sqlite`. The resulting binary is `target/x86_64-unknown-linux-gnu/release/quran-minimal`. Check `--version` for the SQLite trial label. Standard builds still use JSON.
 
