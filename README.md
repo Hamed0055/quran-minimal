@@ -2,16 +2,35 @@
 
 Read all 114 surahs and 6,236 verses offline on x86-64 Linux (Wayland) and Windows 11. The native Rust application shares its text renderer and reading tools across platforms. Arabic, English, transliteration and the default fonts are embedded in the executable. Reading and search work without an account or network connection.
 
-## Downloads
+## Downloads and supported platforms
 
-[Latest release · v1.1.0-3](https://github.com/Hamed0055/quran-minimal/releases/tag/v1.1.0-3) includes the first native Windows build and more efficient progress saves. Both downloads use local JSON profiles.
+[Release v1.1.0-3](https://github.com/Hamed0055/quran-minimal/releases/tag/v1.1.0-3) ships Quran Reader Minimal 1.1.0. The Arch and Debian package revision numbers are independent. Standard downloads use local JSON profiles.
 
-| Platform | Download | Get started |
+| Tested platform | Download | Install |
 | --- | --- | --- |
-| Windows 11 x64 | [Portable ZIP](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/QuranMinimal-Windows-x64.zip) | Extract the folder and run `QuranMinimal.exe`. |
-| Arch Linux x86-64 | [Pacman package](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/quran-minimal-1.1.0-3-x86_64.pkg.tar.zst) | Use a Wayland session and follow the [installation steps](#install-on-arch-linux). |
+| Debian 12 Bookworm and 13 Trixie, amd64 | [Debian package](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/quran-minimal_1.1.0-1_amd64.deb) | [APT instructions](#install-on-debian) |
+| Arch Linux x86-64 | [Pacman package](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/quran-minimal-1.1.0-3-x86_64.pkg.tar.zst) | [Pacman instructions](#install-on-arch-linux) |
+| Windows 11 x64 | [Portable ZIP](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/QuranMinimal-Windows-x64.zip) or [standalone EXE](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/QuranMinimal.exe) | [Windows instructions](#windows-11-x64) |
 
-Download [SHA256SUMS](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/SHA256SUMS) alongside your file to verify it. Close the reader before upgrading. Keep your profile directory to retain your progress.
+All Linux builds require a **Wayland session with XDG Shell**. Run `echo "$XDG_SESSION_TYPE"` in a desktop terminal to check for `wayland`. Ubuntu and Linux Mint on amd64 may run the Debian package under Wayland, but have not been tested. Windows 10 compatibility is also unverified. There are no ARM or 32-bit builds.
+
+Other Linux downloads include the [portable x86-64 build](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/quran-minimal-1.1.0-linux-x86_64.tar.gz), the [optional SQLite trial](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/quran-minimal-sqlite-1.1.0-linux-x86_64.tar.gz) and the [Arch source package](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/quran-minimal-1.1.0-3.src.tar.gz). Extract a portable archive into a new directory, verify its contents with `sha256sum -c SHA256SUMS` inside the extracted folder and run `./quran-minimal` or `./quran-minimal-sqlite`. The [SQLite trial](#optional-sqlite-trial-on-linux) stores progress separately.
+
+Download [SHA256SUMS](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/SHA256SUMS) alongside your package. Check that the chosen file reports `OK` before installation. Close the reader before upgrading. Keep the profile directory to retain progress.
+
+## Install on Debian
+
+From the download directory, run the following commands.
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS
+sudo apt install ./quran-minimal_1.1.0-1_amd64.deb
+/usr/bin/quran-minimal --verify
+```
+
+Launch **Quran Reader Minimal** from the applications menu or run `/usr/bin/quran-minimal`. Remove the package with `sudo apt remove quran-minimal`. Your reading profile stays in place.
+
+See the [Debian build instructions](packaging/debian/README.md) and [container test report](https://github.com/Hamed0055/quran-minimal/releases/download/v1.1.0-3/debian-validation.txt). Debian 12 and 13 were tested in Docker with Weston, including offline launch, bookmark creation, progress transfer and removal.
 
 ## Install on Arch Linux
 
