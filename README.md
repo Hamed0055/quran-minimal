@@ -1,8 +1,16 @@
 # Quran Reader Minimal
 
-Read all 114 surahs and 6,236 verses offline on x86-64 Linux. This native Rust application runs on Wayland. Arabic, English, transliteration and the default fonts are embedded in the executable. Reading and search work without an account or network connection.
+Read all 114 surahs and 6,236 verses offline on x86-64 Linux (Wayland) and Windows 11. The native Rust application shares its text renderer and reading tools across platforms. Arabic, English, transliteration and the default fonts are embedded in the executable. Reading and search work without an account or network connection.
 
-## Quick start
+## Windows 11 x64
+
+Extract `QuranMinimal-Windows-x64.zip` and open `Quran Reader Minimal\QuranMinimal.exe`. The portable build uses the native Windows title bar, keyboard, mouse and clipboard. It does not require an installer, a browser, Wine or an internet connection. The EXE is unsigned.
+
+The Windows profile lives in `%LOCALAPPDATA%\org.offline.QuranReader.Minimal`. The standard build uses JSON. Use **Aa > Export progress** and **Import progress** with absolute file paths to transfer bookmarks and completed days between computers. Settings and active reading positions stay local.
+
+To cross-compile from Linux, install LLVM-MinGW, zip and Rust with the `x86_64-pc-windows-gnullvm` standard library. Put the LLVM-MinGW binaries on PATH and run `./packaging/windows/build.sh`. If the target standard library is unavailable, use a nightly compiler with rust-src and run `BUILD_STD=1 ./packaging/windows/build.sh`. The script embeds the app icon and writes the archive under `dist/`.
+
+## Linux quick start
 
 Use a Wayland session with XDG Shell and shared memory. On Arch Linux install `base-devel`, `rust`, `git` and `desktop-file-utils` first. Cargo needs network access on the first build unless the locked dependencies are cached.
 
@@ -123,7 +131,7 @@ Build the package from the checkout as a regular user. Run the installation comm
 
 ```bash
 ./packaging/arch/build.sh
-sudo pacman -U ./dist/quran-minimal-1.1.0-2-x86_64.pkg.tar.zst
+sudo pacman -U ./dist/quran-minimal-1.1.0-3-x86_64.pkg.tar.zst
 /usr/bin/quran-minimal --version
 /usr/bin/quran-minimal --verify
 ```
